@@ -2,19 +2,19 @@
   "name": "Shadow Monolith - Solo Leveling Tracker",
   "short_name": "ShadowMonolith",
   "description": "Arabic RTL minimalist dark Solo Leveling daily quest tracker and AI push-up counter.",
-  "start_url": "/solo-system-app/",
-  "scope": "/solo-system-app/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#090d16",
   "theme_color": "#00f0ff",
   "icons": [
     {
-      "src": "/solo-system-app/icon-192.png",
+      "src": "./icon-192.png",
       "sizes": "192x192",
       "type": "image/png"
     },
     {
-      "src": "/solo-system-app/icon-512.png",
+      "src": "./icon-512.png",
       "sizes": "512x512",
       "type": "image/png"
     }

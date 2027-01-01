@@ -6,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: '/solo-system-app/',
+    base: './',
     plugins: [
       react(),
       tailwindcss(),

@@ -9,7 +9,7 @@
     <meta property="og:description" content="Arabic RTL minimalist dark Solo Leveling daily quest tracker and AI push-up counter." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="manifest" href="/solo-system-app/manifest.json" />
+    <link rel="manifest" href="./manifest.json" />
     <meta name="theme-color" content="#00f0ff" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,11 +17,11 @@
   </head>
   <body class="bg-[#070a12] text-slate-100 font-['Cairo','Inter',sans-serif] antialiased selection:bg-cyan-500 selection:text-black min-h-screen">
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="./src/main.tsx"></script>
     <script>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('/solo-system-app/sw.js').catch(err => {
+          navigator.serviceWorker.register('./sw.js').catch(err => {
             console.log('SW registration failed: ', err);
           });
         });
