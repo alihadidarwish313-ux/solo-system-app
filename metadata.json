@@ -1,0 +1,6 @@
+{
+  "name": "Shadow Monolith",
+  "description": "Arabic RTL minimalist dark Solo Leveling daily quest tracker, Hunter progression system, and MediaPipe AI push-up counter.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": []
+}
