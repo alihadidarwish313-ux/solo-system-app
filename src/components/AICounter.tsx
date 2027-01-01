@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { AppData, Language } from '../types';
 import { translations } from '../i18n';
 import { PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
-import { Camera, RefreshCw, Eye, Sparkles, CheckCircle2, AlertTriangle, Plus, Volume2 } from 'lucide-react';
+import { Camera, RefreshCw, Eye, Sparkles, CheckCircle2, AlertTriangle, Plus } from 'lucide-react';
 import { soundManager } from '../utils/audio';
 import { addXpToProfile } from '../utils/storage';
 
@@ -21,7 +21,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [elbowAngle, setElbowAngle] = useState<number>(180);
   const [pushupState, setPushupState] = useState<'UP' | 'DOWN'>('UP');
-  const [facingMode, setFacingMode] = useState<'user' | 'environment'>(data.settings.cameraFacing);
+  const [landmarksCount, setLandmarksCount] = useState<number>(0);
   const [isMirrored, setIsMirrored] = useState<boolean>(data.settings.mirrorCamera);
   const [targetReachedNotification, setTargetReachedNotification] = useState<boolean>(false);
 
@@ -31,6 +31,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
   const requestRef = useRef<number>(0);
   const pushupStateRef = useRef<'UP' | 'DOWN'>('UP');
   const currentRepsRef = useRef<number>(0);
+  const lastRepTimeRef = useRef<number>(0);
 
   // Keep refs in sync
   useEffect(() => {
@@ -80,7 +81,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode, width: 640, height: 480 },
+        video: { facingMode: 'user', width: 640, height: 480 },
         audio: false
       });
       if (videoRef.current) {
@@ -107,6 +108,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
       cancelAnimationFrame(requestRef.current);
     }
     setIsCameraActive(false);
+    setLandmarksCount(0);
   };
 
   const calculateAngle = (
@@ -141,66 +143,71 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
 
         if (results.landmarks && results.landmarks.length > 0) {
           const landmarks = results.landmarks[0];
+          setLandmarksCount(landmarks.length);
 
-          // Use Right or Left arm (e.g. shoulder: 12, elbow: 14, wrist: 16)
-          const shoulder = landmarks[12];
-          const elbow = landmarks[14];
-          const wrist = landmarks[16];
+          // Use Right arm (shoulder: 12, elbow: 14, wrist: 16) or Left arm (11, 13, 15). Let's use Right arm as primary.
+          const rightShoulder = landmarks[12];
+          const rightElbow = landmarks[14];
+          const rightWrist = landmarks[16];
 
-          if (shoulder && elbow && wrist) {
-            const angle = calculateAngle(shoulder, elbow, wrist);
+          if (rightShoulder && rightElbow && rightWrist) {
+            const angle = calculateAngle(rightShoulder, rightElbow, rightWrist);
             setElbowAngle(Math.round(angle));
 
-            // Pushup state machine: Descend < 90, Ascend > 160
-            if (angle < 95) {
-              if (pushupStateRef.current === 'UP') {
-                setPushupState('DOWN');
-              }
-            } else if (angle > 155) {
-              if (pushupStateRef.current === 'DOWN') {
-                setPushupState('UP');
-                // Valid rep!
-                const newReps = currentRepsRef.current + 1;
-                setCurrentReps(newReps);
-                soundManager.playRepCount(data.settings.soundEnabled);
-                if (navigator.vibrate && data.settings.vibrationEnabled) {
-                  navigator.vibrate(50);
+            const now = Date.now();
+            // Cooldown / debouncer of 400ms between rep phases
+            if (now - lastRepTimeRef.current > 300) {
+              // Pushup state machine: down < 115 deg, up > 155 deg
+              if (angle < 115) {
+                if (pushupStateRef.current === 'UP') {
+                  setPushupState('DOWN');
                 }
+              } else if (angle > 155) {
+                if (pushupStateRef.current === 'DOWN') {
+                  setPushupState('UP');
+                  lastRepTimeRef.current = now;
+                  const newReps = currentRepsRef.current + 1;
+                  setCurrentReps(newReps);
+                  soundManager.playRepCount(data.settings.soundEnabled);
+                  if (navigator.vibrate && data.settings.vibrationEnabled) {
+                    navigator.vibrate(60);
+                  }
 
-                if (newReps >= targetReps && !targetReachedNotification) {
-                  setTargetReachedNotification(true);
-                  soundManager.playQuestComplete(data.settings.soundEnabled);
-                  // Auto complete linked fitness quest if any
-                  handleCompleteLinkedQuest();
+                  if (newReps >= targetReps && !targetReachedNotification) {
+                    setTargetReachedNotification(true);
+                    soundManager.playQuestComplete(data.settings.soundEnabled);
+                    handleCompleteLinkedQuest();
+                  }
                 }
               }
             }
 
-            // Draw skeleton landmarks on canvas
+            // Draw skeleton landmarks and connecting lines
+            const scaleX = canvas.width;
+            const scaleY = canvas.height;
+
             ctx.strokeStyle = '#00f0ff';
             ctx.lineWidth = 3;
             ctx.fillStyle = '#00f0ff';
-            
-            // Draw lines for arm
-            const scaleX = canvas.width;
-            const scaleY = canvas.height;
-            
-            const drawPoint = (pt: { x: number; y: number }) => {
+
+            const drawJoint = (pt: { x: number; y: number }) => {
               ctx.beginPath();
               ctx.arc(pt.x * scaleX, pt.y * scaleY, 6, 0, 2 * Math.PI);
               ctx.fill();
             };
 
-            drawPoint(shoulder);
-            drawPoint(elbow);
-            drawPoint(wrist);
+            drawJoint(rightShoulder);
+            drawJoint(rightElbow);
+            drawJoint(rightWrist);
 
             ctx.beginPath();
-            ctx.moveTo(shoulder.x * scaleX, shoulder.y * scaleY);
-            ctx.lineTo(elbow.x * scaleX, elbow.y * scaleY);
-            ctx.lineTo(wrist.x * scaleX, wrist.y * scaleY);
+            ctx.moveTo(rightShoulder.x * scaleX, rightShoulder.y * scaleY);
+            ctx.lineTo(rightElbow.x * scaleX, rightElbow.y * scaleY);
+            ctx.lineTo(rightWrist.x * scaleX, rightWrist.y * scaleY);
             ctx.stroke();
           }
+        } else {
+          setLandmarksCount(0);
         }
       }
     }
@@ -256,7 +263,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
         <p className="text-xs text-slate-400">{t.camera.privacyNote}</p>
       </div>
 
-      {/* Target Presets & Controls */}
+      {/* Target Presets */}
       <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold text-cyan-400">{t.aiTarget}: {targetReps}</span>
@@ -281,7 +288,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
         </div>
       </div>
 
-      {/* Camera Viewport / Error Boundary */}
+      {/* Camera Viewport & Overlay */}
       <div className="relative w-full aspect-4/3 bg-slate-950 border border-cyan-500/30 rounded-2xl overflow-hidden shadow-[0_0_20px_rgba(0,240,255,0.1)] flex items-center justify-center">
         <video
           ref={videoRef}
@@ -300,7 +307,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
             {loadingModel ? (
               <div className="space-y-3">
                 <RefreshCw className="w-8 h-8 text-cyan-400 animate-spin mx-auto" />
-                <p className="text-xs text-cyan-400 font-semibold">جارِ تحميل نموذج الذكاء الاصطناعي (MediaPipe)...</p>
+                <p className="text-xs text-cyan-400 font-semibold">جارِ تحميل نموذج MediaPipe PoseLandmarker...</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -308,8 +315,8 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
                   <Camera className="w-8 h-8" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-100 mb-1">جاهز لبدء العد التلقائي</h3>
-                  <p className="text-xs text-slate-400 max-w-xs">قف أمام الكاميرا بحيث تظهر ذراعك وجذعك بوضوح لاحتساب العدات بدقة.</p>
+                  <h3 className="text-base font-bold text-slate-100 mb-1">جاهز لبدء تتبع الضغط بالذكاء الاصطناعي</h3>
+                  <p className="text-xs text-slate-400 max-w-xs">قف أو انزل بحيث تظهر ذراعك بوضوح أمام الكاميرا.</p>
                 </div>
                 <button
                   onClick={startCamera}
@@ -329,7 +336,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
           </div>
         )}
 
-        {/* Live HUD Overlay when active */}
+        {/* Live HUD Overlay */}
         {isCameraActive && (
           <div className="absolute top-4 left-4 right-4 flex justify-between items-start pointer-events-none">
             <div className="bg-slate-900/80 backdrop-blur-md border border-cyan-500/40 rounded-xl px-4 py-2 text-center shadow-[0_0_15px_rgba(0,240,255,0.2)]">
@@ -337,15 +344,16 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
               <span className="text-3xl font-black text-slate-100">{currentReps} <span className="text-sm text-slate-400">/ {targetReps}</span></span>
             </div>
 
-            <div className="bg-slate-900/80 backdrop-blur-md border border-cyan-500/40 rounded-xl px-3 py-2 text-center">
-              <span className="text-[10px] text-slate-400 block">{t.camera.elbowAngle}</span>
-              <span className="text-lg font-black text-cyan-400">{elbowAngle}°</span>
+            <div className="bg-slate-900/80 backdrop-blur-md border border-cyan-500/40 rounded-xl px-3 py-2 text-center space-y-0.5">
+              <span className="text-[10px] text-slate-400 block">Angle: <strong className="text-cyan-400">{elbowAngle}°</strong></span>
+              <span className="text-[10px] text-slate-400 block">State: <strong className={pushupState === 'DOWN' ? 'text-amber-400' : 'text-cyan-400'}>{pushupState}</strong></span>
+              <span className="text-[9px] text-slate-500 block">Landmarks: {landmarksCount}</span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Bottom Camera Action Bar */}
+      {/* Bottom Controls */}
       <div className="flex gap-2">
         {isCameraActive && (
           <>
@@ -377,7 +385,7 @@ export const AICounter: React.FC<AICounterProps> = ({ data, onUpdateData, initia
         </button>
       </div>
 
-      {/* Target Reached Success Banner */}
+      {/* Success Notification */}
       {targetReachedNotification && (
         <div className="bg-cyan-500/20 border border-cyan-500/50 rounded-2xl p-4 text-center space-y-2 animate-glow">
           <CheckCircle2 className="w-8 h-8 text-cyan-400 mx-auto" />
