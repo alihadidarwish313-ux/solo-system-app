@@ -1,8 +1,8 @@
 const CACHE_NAME = 'shadow-monolith-v1';
 const ASSETS = [
-  './',
-  './index.html',
-  './manifest.json'
+  '/solo-system-app/',
+  '/solo-system-app/index.html',
+  '/solo-system-app/manifest.json'
 ];
 
 self.addEventListener('install', (event) => {
@@ -40,7 +40,7 @@ self.addEventListener('fetch', (event) => {
         });
       }).catch(() => {
         // Fallback for offline if needed
-        return caches.match('./index.html');
+        return caches.match('/solo-system-app/index.html');
       });
     })
   );
